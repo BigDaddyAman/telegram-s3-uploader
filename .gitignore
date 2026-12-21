@@ -1,4 +1,7 @@
 .env
+*.session
+*.session-*
+upload-quota.sqlite3*
 
 __pycache__/
 *.pyc

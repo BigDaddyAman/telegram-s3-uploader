@@ -23,11 +23,11 @@ This helps prevent accidental exposure while the issue is being fixed.
 
 ## Security notes
 
-- This bot uploads files to **private S3-compatible storage**
-- Files are accessed using **temporary presigned URLs**
-- Storage credentials are never shared with Telegram users
+- Keep the S3 bucket private and block public object access
+- Treat temporary presigned URLs as credentials until they expire
+- Keep S3 secret keys and Telegram session files private
 - Bot access can be restricted using an allowlist
-- No public access is enabled by default
+- An unset or empty `ALLOWED_USERS` lets anyone submit files in a private chat, subject to the configured quotas
 
 ---
 

@@ -1,17 +1,16 @@
 from pyrogram import filters
-from config import ALLOWED_USERS
+from config import is_allowed_user
 
-def handle_start(app):
+def handle_start(app, telegram):
 
     @app.on_message(filters.command("start") & filters.private)
     async def start_handler(client, message):
-        user_id = message.from_user.id
-
-        if user_id not in ALLOWED_USERS:
-            await message.reply("⛔ You are not allowed to use this bot.")
+        if not message.from_user or not is_allowed_user(message.from_user.id):
+            await telegram.send(message.reply, "⛔ You are not allowed to use this bot.")
             return
 
-        await message.reply(
+        await telegram.send(
+            message.reply,
             "✅ Bot is alive!\n\n"
             "📤 Send me any file and I will upload it to storage."
         )

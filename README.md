@@ -7,7 +7,7 @@
 ![Deploy](https://img.shields.io/badge/deploy-Railway-purple)
 ![Docker](https://img.shields.io/badge/docker-supported-blue)
 
-A simple, private Telegram bot that uploads files to **any S3-compatible storage**
+A Telegram bot that uploads files to **S3-compatible storage**
 (AWS S3, Cloudflare R2, MinIO, etc.) and returns a **temporary presigned download link**.
 
 This project is designed to be:
@@ -24,7 +24,7 @@ This project is designed to be:
 - Supports documents, videos, audio, and photos
 - Private bucket (no public access required)
 - Temporary **presigned download links**
-- User allowlist (private bot)
+- Optional Telegram user allowlist
 - Works on local machine, VPS, Docker, and Railway
 - Clean, minimal codebase
 
@@ -45,11 +45,12 @@ This bot works with any S3-compatible provider, including:
 
 ## 🔐 Security Model
 
-- Files are uploaded to a **private bucket**
+- Configure the destination as a **private bucket** and keep public access blocked
 - Access is granted via **temporary presigned URLs**
 - Links expire automatically
-- Storage credentials are never exposed to users
-- Bot usage can be restricted with an allowlist
+- Keep storage secret keys and Telegram session files private
+- Set `ALLOWED_USERS` to a list of Telegram user IDs for private use. An unset or empty value enables public uploads.
+- Use HTTPS for S3. Enable `ALLOW_INSECURE_S3_ENDPOINT` only for a trusted local endpoint.
 - Local files are stored temporarily and cleaned up automatically
 
 This bot is intended for **private file upload and backup use cases**.
@@ -124,39 +125,40 @@ docker run --env-file .env telegram-s3-uploader
 | API_ID | Telegram API ID |
 | API_HASH | Telegram API hash |
 | BOT_TOKEN | Telegram bot token |
-| ALLOWED_USERS | Allowed Telegram user IDs (comma-separated) |
+| ALLOWED_USERS | Comma-separated Telegram user IDs. Unset or empty allows anyone to upload in a private chat. |
 | S3_ENDPOINT | Custom S3 endpoint (leave empty for AWS) |
+| ALLOW_INSECURE_S3_ENDPOINT | Allow HTTP for a trusted local S3 endpoint (default: false) |
 | S3_REGION | S3 region (required for AWS) |
 | S3_ACCESS_KEY | S3 access key |
 | S3_SECRET_KEY | S3 secret key |
 | S3_BUCKET | Bucket name |
 | PRESIGNED_EXPIRE_SECONDS | Presigned link expiration time (seconds) |
 | ENABLE_PRESIGNED_URL | Enable or disable presigned download links (`true` / `false`) |
-| S3_MAX_CONCURRENCY | Parallel multipart uploads per file (default: 4–6) |
+| S3_MAX_CONCURRENCY | Parallel multipart uploads per file (default: 6) |
 | S3_MULTIPART_THRESHOLD_MB | File size threshold to enable multipart uploads (default: 100) |
 | S3_MULTIPART_CHUNK_MB | Multipart chunk size in MB (default: 50) |
 | MAX_PARALLEL_UPLOADS | Maximum number of files uploading at the same time (default: 3) |
+| MAX_QUEUED_UPLOADS | Additional files that can wait for a slot (default: 3) |
+| MAX_FILE_SIZE_MIB | Maximum file size (default: 4096 MiB, which supports Telegram Premium's 4 GB uploads) |
+| PUBLIC_UPLOADS_PER_USER_PER_DAY | Accepted public uploads per user each UTC day (default: 20) |
+| PUBLIC_UPLOAD_MIB_PER_USER_PER_DAY | Total public upload size per user each UTC day (default: 8192 MiB) |
+| PUBLIC_UPLOADS_PER_DAY | Accepted public uploads across all users each UTC day (default: 1000) |
+| PUBLIC_UPLOAD_MIB_PER_DAY | Total public upload size across all users each UTC day (default: 32768 MiB) |
+| UPLOAD_QUOTA_DB | Writable SQLite file for public quotas (default: `upload-quota.sqlite3`) |
 
 ---
 
 ## 🚦 Upload Limits & Queueing
 
-To keep the bot stable and prevent overload, uploads are limited using two mechanisms:
+Each user can have one file waiting or transferring. The bot rejects new work when the queue is full or the temporary disk has insufficient space. A 4 GiB file requires at least 4 GiB of free temporary disk space.
 
-### Global upload limit
-Only a fixed number of files can upload at the same time.
-Additional uploads are automatically queued.
+Send `/cancel` in the bot's private chat while your file is uploading to S3. If S3 finishes before the cancellation takes effect, the bot reports the completed upload.
 
-Controlled by: MAX_PARALLEL_UPLOADS=3
+Download and upload progress uses the same message and refreshes at most every five seconds. When Telegram requests a cooldown, the transfer continues and the bot skips progress edits until the cooldown ends.
 
-### Per-user limit
-Each user can upload **only one file at a time**.
-This prevents a single user from occupying all upload slots.
+Public mode counts each admitted transfer toward daily file and byte limits, including transfers that fail. Counters reset at midnight UTC. Keep `UPLOAD_QUOTA_DB` on a persistent volume to preserve counters across redeployments.
 
-These limits ensure:
-- Stable CPU and memory usage
-- Fair access for all users
-- Safe operation on Railway and small VPS instances
+Daily limits cap incoming uploads. Set a bucket lifecycle rule for `users/` if you want stored uploads to expire, and enable automatic cleanup of incomplete multipart uploads if your provider supports it.
 
 ---
 
@@ -200,7 +202,8 @@ Uploaded files are stored using a simple structure:
 ```
 users/
 └── <telegram_user_id>/
-    └── YYYYMMDD_HHMMSS_filename.ext
+    └── <telegram_message_id>/
+        └── filename.ext
 ```
 
 This makes the storage easy to browse and suitable for backups.

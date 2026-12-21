@@ -1,12 +1,8 @@
-import os
 import re
-import time
 
-def sanitize_filename(name: str | None, fallback_ext: str = "") -> str:
-    if not name:
-        ts = time.strftime("%Y%m%d_%H%M%S")
-        return f"file_{ts}{fallback_ext}"
 
-    name = os.path.basename(name)
+def sanitize_filename(name: str) -> str:
+    name = name.replace("\\", "/").rsplit("/", 1)[-1]
     name = re.sub(r"[^\w\-. ]", "_", name)
-    return name.strip()
+    name = name.encode("utf-8")[:180].decode("utf-8", errors="ignore")
+    return name.strip(" .") or "file"

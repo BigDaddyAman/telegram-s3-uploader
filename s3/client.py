@@ -1,8 +1,11 @@
+from urllib.parse import urlsplit
+
 import boto3
 from botocore.client import Config
 from boto3.s3.transfer import TransferConfig
 
 from config import (
+    ALLOW_INSECURE_S3_ENDPOINT,
     S3_ENDPOINT,
     S3_REGION,
     S3_ACCESS_KEY,
@@ -23,10 +26,21 @@ def get_s3_client():
     kwargs = {
         "aws_access_key_id": S3_ACCESS_KEY,
         "aws_secret_access_key": S3_SECRET_KEY,
-        "config": Config(signature_version="s3v4"),
+        "config": Config(signature_version="s3v4", ignore_configured_endpoint_urls=True),
     }
 
     if S3_ENDPOINT:
+        endpoint = urlsplit(S3_ENDPOINT)
+        if (
+            not endpoint.hostname
+            or endpoint.username is not None
+            or endpoint.password is not None
+        ):
+            raise ValueError("S3_ENDPOINT must be a URL with a hostname and no credentials")
+        if endpoint.scheme != "https" and not (
+            ALLOW_INSECURE_S3_ENDPOINT and endpoint.scheme == "http"
+        ):
+            raise ValueError("S3_ENDPOINT must use HTTPS")
         kwargs["endpoint_url"] = S3_ENDPOINT
         kwargs["region_name"] = S3_REGION or "us-east-1"
     else:

@@ -1,0 +1,13 @@
+**
+!requirements.txt
+!bot.py
+!config.py
+!handlers/
+!s3/
+!utils/
+handlers/**
+s3/**
+utils/**
+!handlers/*.py
+!s3/*.py
+!utils/*.py
